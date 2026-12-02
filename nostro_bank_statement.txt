@@ -1,0 +1,11 @@
+======================================================================
+      EUROPEAN NOSTRO EOD STATEMENT (ISO 20022 CAMT.053)
+======================================================================
+Statement ID    : CAMT-053-704188
+Account IBAN    : DE89370400440532013000
+Value Date      : 18/11/2026
+Opening Balance : 120000000 cents
+Total Credits   : 85000000 cents
+Total Debits    : 15000000 cents
+Closing Balance : 190000000 cents
+======================================================================

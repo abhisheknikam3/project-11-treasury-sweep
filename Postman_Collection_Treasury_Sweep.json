@@ -1,0 +1,387 @@
+{
+  "info": {
+    "_postman_id": "treasury-sweep-test-suite-v21",
+    "name": "Postman Collection - Treasury Sweep (TC-01 through TC-07)",
+    "description": "Automated Postman Collection for Project 11: Open Banking PSD2 Multi-Bank Treasury & Liquidity Sweeper (N8N-API-BANK-PRJ-11). Covers TC-01 to TC-07 + Corporate Treasurer HITL Gate.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "webhookUrl",
+      "value": "http://localhost:5678/webhook/v1/treasury/cash-event",
+      "type": "string"
+    },
+    {
+      "key": "hmacSecret",
+      "value": "TREASURY_SWEEP_HMAC_SECRET_2026",
+      "type": "string"
+    },
+    {
+      "key": "hitlResumeUrl",
+      "value": "http://localhost:5678/webhook-waiting/YOUR_EXECUTION_ID",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "TC-01: Happy Path Overnight Cash Sweep",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "const secret = pm.collectionVariables.get('hmacSecret') || 'TREASURY_SWEEP_HMAC_SECRET_2026';",
+              "const ts = Date.now().toString();",
+              "pm.environment.set('currentTimestamp', ts);",
+              "const payload = JSON.stringify({",
+              "  sweepId: 'SWP-2026-11-7041',",
+              "  currency: 'EUR',",
+              "  sourceIban: 'DE89370400440532013000',",
+              "  targetIban: 'NL91ABNA0417164300',",
+              "  targetBic: 'ABNANL2AXXX',",
+              "  activeConsentId: 'CONS-PSD2-8812',",
+              "  treasurerPhone: '+41 44 555 01 99',",
+              "  treasurerEmail: 'c.lindner@global-treasury.ch',",
+              "  valueDate: '2026-11-18T15:00:00Z'",
+              "});",
+              "const msg = ts + '.' + payload;",
+              "const sig = CryptoJS.HmacSHA256(msg, secret).toString(CryptoJS.enc.Hex);",
+              "pm.environment.set('computedSignature', sig);",
+              "pm.environment.set('requestBody', payload);"
+            ],
+            "type": "text/javascript"
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code is 202 Accepted', function () {",
+              "  pm.response.to.have.status(202);",
+              "});",
+              "pm.test('Response confirms ACCEPTED status', function () {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.status).to.eql('ACCEPTED');",
+              "  pm.expect(json.sweepId).to.eql('SWP-2026-11-7041');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-psd2-timestamp", "value": "{{currentTimestamp}}" },
+          { "key": "x-psd2-signature-sha256", "value": "{{computedSignature}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{{requestBody}}" },
+        "url": { "raw": "{{webhookUrl}}", "host": ["{{webhookUrl}}"] }
+      }
+    },
+    {
+      "name": "TC-02: HMAC Forgery Rejection (HTTP 401)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "const ts = Date.now().toString();",
+              "pm.environment.set('currentTimestamp', ts);",
+              "pm.environment.set('forgedSignature', '0000000000000000000000000000000000000000000000000000000000000000');",
+              "const payload = JSON.stringify({",
+              "  sweepId: 'SWP-2026-11-7042',",
+              "  currency: 'EUR',",
+              "  sourceIban: 'DE89370400440532013000',",
+              "  targetIban: 'NL91ABNA0417164300',",
+              "  targetBic: 'ABNANL2AXXX',",
+              "  activeConsentId: 'CONS-PSD2-8812',",
+              "  treasurerPhone: '+41 44 555 01 99',",
+              "  treasurerEmail: 'c.lindner@global-treasury.ch',",
+              "  valueDate: '2026-11-18T15:00:00Z'",
+              "});",
+              "pm.environment.set('requestBody', payload);"
+            ],
+            "type": "text/javascript"
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code is 401 Unauthorized', function () {",
+              "  pm.response.to.have.status(401);",
+              "});",
+              "pm.test('Error code is HMAC_SIGNATURE_INVALID', function () {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.code).to.eql('HMAC_SIGNATURE_INVALID');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-psd2-timestamp", "value": "{{currentTimestamp}}" },
+          { "key": "x-psd2-signature-sha256", "value": "{{forgedSignature}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{{requestBody}}" },
+        "url": { "raw": "{{webhookUrl}}", "host": ["{{webhookUrl}}"] }
+      }
+    },
+    {
+      "name": "TC-03: Replay Window Violation (11 mins stale -> HTTP 403)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "const secret = pm.collectionVariables.get('hmacSecret') || 'TREASURY_SWEEP_HMAC_SECRET_2026';",
+              "const staleTs = (Date.now() - 660000).toString();",
+              "pm.environment.set('staleTimestamp', staleTs);",
+              "const payload = JSON.stringify({",
+              "  sweepId: 'SWP-2026-11-7043',",
+              "  currency: 'EUR',",
+              "  sourceIban: 'DE89370400440532013000',",
+              "  targetIban: 'NL91ABNA0417164300',",
+              "  targetBic: 'ABNANL2AXXX',",
+              "  activeConsentId: 'CONS-PSD2-8812',",
+              "  treasurerPhone: '+41 44 555 01 99',",
+              "  treasurerEmail: 'c.lindner@global-treasury.ch',",
+              "  valueDate: '2026-11-18T15:00:00Z'",
+              "});",
+              "const msg = staleTs + '.' + payload;",
+              "const sig = CryptoJS.HmacSHA256(msg, secret).toString(CryptoJS.enc.Hex);",
+              "pm.environment.set('computedSignature', sig);",
+              "pm.environment.set('requestBody', payload);"
+            ],
+            "type": "text/javascript"
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code is 403 Forbidden', function () {",
+              "  pm.response.to.have.status(403);",
+              "});",
+              "pm.test('Error code is REPLAY_WINDOW_VIOLATION', function () {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.code).to.eql('REPLAY_WINDOW_VIOLATION');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-psd2-timestamp", "value": "{{staleTimestamp}}" },
+          { "key": "x-psd2-signature-sha256", "value": "{{computedSignature}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{{requestBody}}" },
+        "url": { "raw": "{{webhookUrl}}", "host": ["{{webhookUrl}}"] }
+      }
+    },
+    {
+      "name": "TC-04: Duplicate Sweep Prevention (Run Twice)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "const secret = pm.collectionVariables.get('hmacSecret') || 'TREASURY_SWEEP_HMAC_SECRET_2026';",
+              "const ts = Date.now().toString();",
+              "pm.environment.set('currentTimestamp', ts);",
+              "const payload = JSON.stringify({",
+              "  sweepId: 'SWP-2026-DEDUP-04',",
+              "  currency: 'EUR',",
+              "  sourceIban: 'DE89370400440532013000',",
+              "  targetIban: 'NL91ABNA0417164300',",
+              "  targetBic: 'ABNANL2AXXX',",
+              "  activeConsentId: 'CONS-PSD2-8812',",
+              "  treasurerPhone: '+41 44 555 01 99',",
+              "  treasurerEmail: 'c.lindner@global-treasury.ch',",
+              "  valueDate: '2026-11-18T15:00:00Z'",
+              "});",
+              "const msg = ts + '.' + payload;",
+              "const sig = CryptoJS.HmacSHA256(msg, secret).toString(CryptoJS.enc.Hex);",
+              "pm.environment.set('computedSignature', sig);",
+              "pm.environment.set('requestBody', payload);"
+            ],
+            "type": "text/javascript"
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code is 202', function () {",
+              "  pm.response.to.have.status(202);",
+              "});",
+              "pm.test('Status is ACCEPTED or DUPLICATE_DROPPED', function () {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.status).to.be.oneOf(['ACCEPTED', 'DUPLICATE_DROPPED']);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-psd2-timestamp", "value": "{{currentTimestamp}}" },
+          { "key": "x-psd2-signature-sha256", "value": "{{computedSignature}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{{requestBody}}" },
+        "url": { "raw": "{{webhookUrl}}", "host": ["{{webhookUrl}}"] }
+      }
+    },
+    {
+      "name": "TC-05: PDF Balance Reconciliation Break (NOSTRO_RECON_MISMATCH)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "const secret = pm.collectionVariables.get('hmacSecret') || 'TREASURY_SWEEP_HMAC_SECRET_2026';",
+              "const ts = Date.now().toString();",
+              "pm.environment.set('currentTimestamp', ts);",
+              "const payload = JSON.stringify({",
+              "  sweepId: 'SWP-2026-RECON-05',",
+              "  currency: 'EUR',",
+              "  sourceIban: 'DE89370400440532013000',",
+              "  targetIban: 'NL91ABNA0417164300',",
+              "  targetBic: 'ABNANL2AXXX',",
+              "  activeConsentId: 'CONS-PSD2-8812',",
+              "  treasurerPhone: '+41 44 555 01 99',",
+              "  treasurerEmail: 'c.lindner@global-treasury.ch',",
+              "  valueDate: '2026-11-18T15:00:00Z',",
+              "  overrideClosingCents: 185000000",
+              "});",
+              "const msg = ts + '.' + payload;",
+              "const sig = CryptoJS.HmacSHA256(msg, secret).toString(CryptoJS.enc.Hex);",
+              "pm.environment.set('computedSignature', sig);",
+              "pm.environment.set('requestBody', payload);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-psd2-timestamp", "value": "{{currentTimestamp}}" },
+          { "key": "x-psd2-signature-sha256", "value": "{{computedSignature}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{{requestBody}}" },
+        "url": { "raw": "{{webhookUrl}}", "host": ["{{webhookUrl}}"] }
+      }
+    },
+    {
+      "name": "TC-06: Primary Bank Rail 503 Failover",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "const secret = pm.collectionVariables.get('hmacSecret') || 'TREASURY_SWEEP_HMAC_SECRET_2026';",
+              "const ts = Date.now().toString();",
+              "pm.environment.set('currentTimestamp', ts);",
+              "const payload = JSON.stringify({",
+              "  sweepId: 'SWP-2026-FAILOVER-06',",
+              "  currency: 'EUR',",
+              "  sourceIban: 'DE89370400440532013000',",
+              "  targetIban: 'NL91ABNA0417164300',",
+              "  targetBic: 'ABNANL2AXXX',",
+              "  activeConsentId: 'CONS-PSD2-8812',",
+              "  treasurerPhone: '+41 44 555 01 99',",
+              "  treasurerEmail: 'c.lindner@global-treasury.ch',",
+              "  valueDate: '2026-11-18T15:00:00Z',",
+              "  simulatePrimary503: true",
+              "});",
+              "const msg = ts + '.' + payload;",
+              "const sig = CryptoJS.HmacSHA256(msg, secret).toString(CryptoJS.enc.Hex);",
+              "pm.environment.set('computedSignature', sig);",
+              "pm.environment.set('requestBody', payload);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-psd2-timestamp", "value": "{{currentTimestamp}}" },
+          { "key": "x-psd2-signature-sha256", "value": "{{computedSignature}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{{requestBody}}" },
+        "url": { "raw": "{{webhookUrl}}", "host": ["{{webhookUrl}}"] }
+      }
+    },
+    {
+      "name": "TC-07: PIS 400 Poison Pill Non-Retry",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "const secret = pm.collectionVariables.get('hmacSecret') || 'TREASURY_SWEEP_HMAC_SECRET_2026';",
+              "const ts = Date.now().toString();",
+              "pm.environment.set('currentTimestamp', ts);",
+              "const payload = JSON.stringify({",
+              "  sweepId: 'SWP-2026-POISON-07',",
+              "  currency: 'XXX',",
+              "  sourceIban: 'DE89370400440532013000',",
+              "  targetIban: 'NL91ABNA0417164300',",
+              "  targetBic: 'ABNANL2AXXX',",
+              "  activeConsentId: 'CONS-PSD2-8812',",
+              "  treasurerPhone: '+41 44 555 01 99',",
+              "  treasurerEmail: 'c.lindner@global-treasury.ch',",
+              "  valueDate: '2026-11-18T15:00:00Z',",
+              "  simulatePis400: true",
+              "});",
+              "const msg = ts + '.' + payload;",
+              "const sig = CryptoJS.HmacSHA256(msg, secret).toString(CryptoJS.enc.Hex);",
+              "pm.environment.set('computedSignature', sig);",
+              "pm.environment.set('requestBody', payload);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-psd2-timestamp", "value": "{{currentTimestamp}}" },
+          { "key": "x-psd2-signature-sha256", "value": "{{computedSignature}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{{requestBody}}" },
+        "url": { "raw": "{{webhookUrl}}", "host": ["{{webhookUrl}}"] }
+      }
+    },
+    {
+      "name": "HITL Resume: Corporate Treasurer Sign-Off (APPROVED)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"decision\": \"APPROVED\",\n  \"treasurerName\": \"C. Lindner\",\n  \"authorizationCode\": \"TREAS-DUAL-9901\"\n}"
+        },
+        "url": { "raw": "{{hitlResumeUrl}}", "host": ["{{hitlResumeUrl}}"] }
+      }
+    }
+  ]
+}

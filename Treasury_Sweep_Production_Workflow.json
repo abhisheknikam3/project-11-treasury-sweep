@@ -1,0 +1,1685 @@
+{
+  "name": "Project 11 - Treasury-Sweep (N8N-API-BANK-PRJ-11)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v1/treasury/cash-event",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "t11-0001",
+      "name": "PSD2 Cash Event Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -16200,
+        3072
+      ],
+      "webhookId": "t11-webhook-cash-event"
+    },
+    {
+      "parameters": {
+        "jsCode": "let nodeCrypto = null;\ntry { nodeCrypto = require('crypto'); } catch (e) { nodeCrypto = null; }\n\nconst K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];\nfunction sha256(msg) {\n  const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n  const l = msg.length, total = ((l + 9 + 63) >> 6) << 6;\n  const buf = new Uint8Array(total); buf.set(msg); buf[l] = 0x80;\n  const dv = new DataView(buf.buffer);\n  dv.setUint32(total - 4, (l * 8) >>> 0); dv.setUint32(total - 8, Math.floor(l * 8 / 4294967296));\n  const w = new Uint32Array(64);\n  for (let o = 0; o < total; o += 64) {\n    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4);\n    for (let i = 16; i < 64; i++) {\n      const a = w[i-15], b = w[i-2];\n      const s0 = ((a>>>7)|(a<<25)) ^ ((a>>>18)|(a<<14)) ^ (a>>>3);\n      const s1 = ((b>>>17)|(b<<15)) ^ ((b>>>19)|(b<<13)) ^ (b>>>10);\n      w[i] = (w[i-16] + s0 + w[i-7] + s1) >>> 0;\n    }\n    let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];\n    for (let i = 0; i < 64; i++) {\n      const S1 = ((e>>>6)|(e<<26)) ^ ((e>>>11)|(e<<21)) ^ ((e>>>25)|(e<<7));\n      const ch = (e & f) ^ (~e & g);\n      const t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;\n      const S0 = ((a>>>2)|(a<<30)) ^ ((a>>>13)|(a<<19)) ^ ((a>>>22)|(a<<10));\n      const mj = (a & b) ^ (a & c) ^ (b & c);\n      const t2 = (S0 + mj) >>> 0;\n      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;\n    }\n    H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;\n    H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;\n  }\n  const out = new Uint8Array(32), odv = new DataView(out.buffer);\n  H.forEach((v, i) => odv.setUint32(i * 4, v));\n  return out;\n}\nfunction hmac256(key, msg) {\n  let k = key.length > 64 ? sha256(key) : key;\n  const ipad = new Uint8Array(64 + msg.length), opad = new Uint8Array(96);\n  for (let i = 0; i < 64; i++) { const kb = i < k.length ? k[i] : 0; ipad[i] = kb ^ 0x36; opad[i] = kb ^ 0x5c; }\n  ipad.set(msg, 64); opad.set(sha256(ipad), 64);\n  return sha256(opad);\n}\nconst toHex = u8 => Array.from(u8).map(b => b.toString(16).padStart(2, '0')).join('');\nconst enc = s => Buffer.from(String(s), 'utf8');\nconst hmacHex = (key, msg) => nodeCrypto ? nodeCrypto.createHmac('sha256', key).update(msg).digest('hex') : toHex(hmac256(enc(key), enc(msg)));\nconst sha256Hex = s => nodeCrypto ? nodeCrypto.createHash('sha256').update(s).digest('hex') : toHex(sha256(enc(s)));\nconst safeEqualHex = (x, y) => {\n  if (x.length !== y.length) return false;\n  if (nodeCrypto) { try { return nodeCrypto.timingSafeEqual(Buffer.from(x, 'hex'), Buffer.from(y, 'hex')); } catch (e) { return false; } }\n  let diff = 0; for (let i = 0; i < x.length; i++) diff |= x.charCodeAt(i) ^ y.charCodeAt(i);\n  return diff === 0;\n};\n\nconst SECRET = 'TREASURY_SWEEP_HMAC_SECRET_2026';\nconst WINDOW_MS = 300000;\nconst sd = $getWorkflowStaticData('global');\nconst item = $input.first();\nconst h = item.json.headers || {};\nlet raw;\ntry { raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8'); }\ncatch (e) { raw = JSON.stringify(item.json.body || {}); }\n\nlet body = item.json.body;\nif (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }\nif (!body || Object.keys(body).length === 0) { try { body = JSON.parse(raw); } catch (e) { body = {}; } }\n\nconst ts = String(h['x-psd2-timestamp'] || h['x-timestamp'] || '');\nconst sig = String(h['x-psd2-signature-sha256'] || h['x-signature'] || '');\nconst expected = hmacHex(SECRET, ts + '.' + raw);\nconst sigOk = safeEqualHex(sig.toLowerCase(), expected);\n\nconst reject = (httpCode, code, message) => [{ json: { proceed: false, httpCode, responseBody: { status: 'REJECTED', code, message } } }];\nif (!sigOk) return reject(401, 'HMAC_SIGNATURE_INVALID', 'Signature verification failed');\n\nconst drift = Math.abs(Date.now() - Number(ts));\nif (!ts || Number.isNaN(drift) || drift > WINDOW_MS) {\n  return reject(403, 'REPLAY_WINDOW_VIOLATION', 'Timestamp drift ' + drift + 'ms exceeds ' + WINDOW_MS + 'ms');\n}\n\nconst required = ['sweepId', 'currency', 'sourceIban', 'targetIban', 'targetBic', 'valueDate'];\nconst missing = required.filter(k => !body[k]);\nif (missing.length) return reject(400, 'INVALID_PAYLOAD', 'Missing fields: ' + missing.join(', '));\n\n// Deduplicate by SHA-256(sweepId + sourceIban + valueDate)\nconst fp = sha256Hex(String(body.sweepId) + String(body.sourceIban) + String(body.valueDate));\nsd.seenSweeps = sd.seenSweeps || {};\nconst nowMs = Date.now();\nfor (const k of Object.keys(sd.seenSweeps)) { if (nowMs - sd.seenSweeps[k] > 86400000) delete sd.seenSweeps[k]; }\nif (sd.seenSweeps[fp]) {\n  return [{ json: { proceed: false, httpCode: 202, responseBody: { status: 'DUPLICATE_DROPPED', fingerprint: fp } } }];\n}\nsd.seenSweeps[fp] = nowMs;\n\nconst gqlQuery = 'query TreasuryRates($currency: String!, $sourceIban: String!) { treasuryRates(currency: $currency, sourceIban: $sourceIban) { targetPegBalanceCents fxRateToUsd sourceAccountYieldBps targetMmYieldBps wireFeeCents staleConsentId } }';\n\nreturn [{ json: {\n  ...body,\n  compositeKey: body.sweepId + '|' + body.sourceIban,\n  fingerprint: fp,\n  cryptoBackend: nodeCrypto ? 'node:crypto' : 'pure-js-fallback',\n  proceed: true,\n  httpCode: 202,\n  responseBody: { status: 'ACCEPTED', sweepId: body.sweepId },\n  gqlPayload: { query: gqlQuery, variables: { currency: body.currency, sourceIban: body.sourceIban } }\n} }];"
+      },
+      "id": "t11-0002",
+      "name": "Phase 1-2 HMAC Replay Dedupe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -15960,
+        3072
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.responseBody }}",
+        "options": {
+          "responseCode": "={{ $json.httpCode }}"
+        }
+      },
+      "id": "t11-0003",
+      "name": "Respond to PSD2 Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        -15720,
+        3072
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-proceed",
+              "leftValue": "={{ $json.proceed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "t11-0004",
+      "name": "IF Proceed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -15480,
+        3072
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "t11-0005",
+      "name": "Drop Rejected or Duplicate",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -15240,
+        3260
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-1",
+              "name": "primaryRailBase",
+              "value": "https://pastose-flinty-an.ngrok-free.dev",
+              "type": "string"
+            },
+            {
+              "id": "cfg-2",
+              "name": "secondaryRailBase",
+              "value": "https://par-chen-photographic-sends.trycloudflare.com",
+              "type": "string"
+            },
+            {
+              "id": "cfg-3",
+              "name": "graphqlUrl",
+              "value": "https://pastose-flinty-an.ngrok-free.dev/graphql",
+              "type": "string"
+            },
+            {
+              "id": "cfg-4",
+              "name": "pdfUrl",
+              "value": "https://pastose-flinty-an.ngrok-free.dev/files/nostro_bank_statement.pdf",
+              "type": "string"
+            },
+            {
+              "id": "cfg-5",
+              "name": "fapiClientId",
+              "value": "treasury-sweep-fapi",
+              "type": "string"
+            },
+            {
+              "id": "cfg-6",
+              "name": "fapiClientSecret",
+              "value": "change-me",
+              "type": "string"
+            },
+            {
+              "id": "cfg-7",
+              "name": "slackWebhookUrl",
+              "value": "https://hooks.slack.com/services/XXX/YYY/ZZZ",
+              "type": "string"
+            },
+            {
+              "id": "cfg-8",
+              "name": "fromEmail",
+              "value": "treasury-sweep@example.com",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true
+      },
+      "id": "t11-0006",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.3,
+      "position": [
+        -15240,
+        3072
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.graphqlUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.gqlPayload) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "t11-0007",
+      "name": "GraphQL FX & Yield Query",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -15000,
+        2896
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst t = r && r.data && r.data.treasuryRates;\nif (!t) throw new Error('GraphQL upstream returned no treasuryRates');\nconst ctx = $('Config').first().json;\nreturn [{ json: {\n  compositeKey: ctx.compositeKey,\n  targetPegBalanceCents: Number(t.targetPegBalanceCents),\n  fxRateToUsd: Number(t.fxRateToUsd),\n  sourceAccountYieldBps: Number(t.sourceAccountYieldBps),\n  targetMmYieldBps: Number(t.targetMmYieldBps),\n  wireFeeCents: Number(t.wireFeeCents),\n  staleConsentId: t.staleConsentId\n} }];"
+      },
+      "id": "t11-0008",
+      "name": "Normalize GraphQL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -14760,
+        2896
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.pdfUrl }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "t11-0009",
+      "name": "Fetch Nostro PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -15000,
+        3248
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "id": "t11-0010",
+      "name": "Extract Nostro PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        -14760,
+        3248
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Config').first().json;\nconst text = String($input.first().json.text || '');\nconst pick = (re) => { const m = text.match(re); return m ? m[1].trim() : null; };\n\nconst statementId = pick(/Statement ID\\s*:\\s*(CAMT-053-\\d{6})/i);\nconst accountIban = pick(/Account IBAN\\s*:\\s*(\\S+)/i);\nconst dateRaw = pick(/Value Date\\s*:\\s*(\\d{2}\\/\\d{2}\\/\\d{4})/i);\nconst openRaw = pick(/Opening Balance\\s*:\\s*(\\d+)/i);\nconst credRaw = pick(/Total Credits\\s*:\\s*(\\d+)/i);\nconst debRaw  = pick(/Total Debits\\s*:\\s*(\\d+)/i);\nconst closeRaw = pick(/Closing Balance\\s*:\\s*(\\d+)/i);\n\nconst dt = dateRaw ? DateTime.fromFormat(dateRaw, 'dd/MM/yyyy', { zone: 'utc' }) : null;\nconst openingCents = openRaw !== null ? Number(openRaw) : null;\nconst creditsCents = credRaw !== null ? Number(credRaw) : null;\nconst debitsCents  = debRaw !== null ? Number(debRaw) : null;\nlet closingCents = ctx.overrideClosingCents !== undefined ? Number(ctx.overrideClosingCents) : (closeRaw !== null ? Number(closeRaw) : null);\n\nconst parseOk = !!(statementId && openingCents !== null && creditsCents !== null && debitsCents !== null && closingCents !== null);\nconst reconOk = parseOk && (openingCents + creditsCents - debitsCents === closingCents);\n\nreturn [{ json: {\n  compositeKey: ctx.compositeKey,\n  statementId,\n  pdfAccountIban: accountIban,\n  statementValueDateUtc: dt && dt.isValid ? dt.toUTC().toISO() : null,\n  openingCents, creditsCents, debitsCents, closingCents,\n  pdfParseOk: parseOk,\n  reconOk\n} }];"
+      },
+      "id": "t11-0011",
+      "name": "Parse Nostro CAMT.053",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -14520,
+        3248
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "fieldsToMatchString": "compositeKey",
+        "options": {}
+      },
+      "id": "t11-0012",
+      "name": "Merge Webhook + GraphQL",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        -14280,
+        2976
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "fieldsToMatchString": "compositeKey",
+        "options": {}
+      },
+      "id": "t11-0013",
+      "name": "Merge + Nostro PDF",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        -14040,
+        3072
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\n\n// 1. ISO 13616 IBAN Modulo-97 (BigInt)\nfunction isValidIban(iban) {\n  const clean = String(iban || '').replace(/\\s+/g, '').toUpperCase();\n  if (!/^[A-Z]{2}\\d{2}[A-Z0-9]{11,30}$/.test(clean)) return false;\n  const rearranged = clean.slice(4) + clean.slice(0, 4);\n  let numeric = '';\n  for (const ch of rearranged) {\n    const code = ch.charCodeAt(0);\n    numeric += (code >= 65 && code <= 90) ? String(code - 55) : ch;\n  }\n  return (BigInt(numeric) % 97n) === 1n;\n}\n\n// 2. ISO 9362 SWIFT/BIC 8/11-Char Validator\nconst bicRegex = /^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/;\nconst sourceIbanValid = isValidIban(d.sourceIban);\nconst targetIbanValid = isValidIban(d.targetIban);\nconst targetBicValid  = bicRegex.test(String(d.targetBic || '').toUpperCase());\nconst routingValid = sourceIbanValid && targetIbanValid && targetBicValid;\n\n// 3. Intraday Net Liquidity Sweep & Overnight Yield-Spread Optimizer (Integer Cents, ACT/360)\nconst closing = Number(d.closingCents || 0);\nconst targetPeg = Number(d.targetPegBalanceCents || 0);\nconst excessCashCents = Math.max(0, closing - targetPeg);\nconst spreadBps = Number(d.targetMmYieldBps || 0) - Number(d.sourceAccountYieldBps || 0);\nconst grossOvernightInterestCents = Math.round(excessCashCents * spreadBps / (10000 * 360));\nconst netYieldCents = grossOvernightInterestCents - Number(d.wireFeeCents || 0);\nconst fxConvertedUsdCents = Math.round(excessCashCents * Number(d.fxRateToUsd || 1));\n\n// 4. Treasurer Contact Hygiene (+E.164 & RFC 5322)\nlet phone = String(d.treasurerPhone || '').replace(/[^\\d+]/g, '');\nif (!phone.startsWith('+')) phone = '+' + phone;\nconst phoneOk = /^\\+[1-9]\\d{7,14}$/.test(phone);\nconst emailOk = /^[A-Za-z0-9.!#$%&'*+\\/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*$/.test(String(d.treasurerEmail || ''));\n\n// 5. Reconciliation & Routing Failure Check\nlet failClass = null, failReason = null;\nif (!d.pdfParseOk) { failClass = 'NOSTRO_PDF_UNREADABLE'; failReason = 'Nostro CAMT.053 PDF could not be parsed'; }\nelse if (!d.reconOk) { failClass = 'NOSTRO_RECON_MISMATCH'; failReason = 'Opening+Credits-Debits != Closing (' + d.closingCents + ')'; }\nelse if (!routingValid) { failClass = 'INVALID_SWIFT_IBAN_ROUTING'; failReason = 'Counterparty IBAN Mod-97 or SWIFT/BIC failed'; }\n\nconst sweepAuthorized = !failClass && excessCashCents > 0 && netYieldCents > 0;\nconst requiresHitl = sweepAuthorized && fxConvertedUsdCents > 25000000;\n\nreturn [{ json: {\n  ...d,\n  routingValid,\n  excessCashCents,\n  spreadBps,\n  grossOvernightInterestCents,\n  netYieldCents,\n  fxConvertedUsdCents,\n  phoneE164: phone,\n  phoneOk,\n  emailOk,\n  reconOrRoutingFailed: !!failClass,\n  failClass,\n  failReason,\n  sweepAuthorized,\n  requiresHitl\n} }];"
+      },
+      "id": "t11-0014",
+      "name": "Phase 5 Compute",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -13800,
+        3072
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-recon-fail",
+              "leftValue": "={{ $json.reconOrRoutingFailed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "t11-0015",
+      "name": "IF Recon or Routing Failed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -13560,
+        3072
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $('Phase 5 Compute').first().json;\nreturn [{ json: { dlq: {\n  sweep_id: c.sweepId,\n  error_classification: c.failClass,\n  http_status_code: null,\n  raw_payload: { sweepId: c.sweepId, statementId: c.statementId, closingCents: c.closingCents, routingValid: c.routingValid },\n  error_message: c.failReason,\n  retry_attempts: 0\n} } }];"
+      },
+      "id": "t11-0016",
+      "name": "Build Recon DLQ",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -13320,
+        2848
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO treasury_dead_letter_queue (sweep_id, error_classification, http_status_code, raw_payload, error_message, retry_attempts) VALUES ($1, $2, $3, $4::jsonb, $5, $6);",
+        "options": {
+          "queryReplacement": "={{ [ $json.dlq.sweep_id, $json.dlq.error_classification, $json.dlq.http_status_code, JSON.stringify($json.dlq.raw_payload), $json.dlq.error_message, $json.dlq.retry_attempts ] }}"
+        }
+      },
+      "id": "t11-0017",
+      "name": "PG DLQ Recon",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -13080,
+        2848
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $('Phase 5 Compute').first().json;\nreturn [{ json: { event: {\n  sweep_id: c.sweepId,\n  source_iban: c.sourceIban,\n  target_iban: c.targetIban,\n  target_bic: c.targetBic,\n  routing_valid: c.routingValid,\n  sweep_amount_cents: c.excessCashCents,\n  fx_converted_usd_cents: c.fxConvertedUsdCents,\n  projected_overnight_bps: c.spreadBps,\n  net_yield_cents: c.netYieldCents,\n  treasurer_phone_e164: c.phoneE164,\n  treasurer_email: c.treasurerEmail,\n  sweep_status: 'RECON_FAILED',\n  value_date_utc: c.valueDate\n} } }];"
+      },
+      "id": "t11-0018",
+      "name": "Build Recon Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -12840,
+        2848
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-hitl",
+              "leftValue": "={{ $json.requiresHitl }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "t11-0019",
+      "name": "IF HITL Required",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -13320,
+        3152
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $('Phase 5 Compute').first().json;\nconst text = ':bank: TREASURY SWEEP DUAL-CONTROL REQUIRED | ' + c.sweepId + ' | Sweep: ' + (c.excessCashCents / 100) + ' ' + c.currency + ' ($' + (c.fxConvertedUsdCents / 100).toFixed(2) + ' USD) | Net Overnight Yield: +' + (c.netYieldCents / 100).toFixed(2) + '\\nPOST {\"decision\":\"APPROVED\"|\"REJECTED\"} to: ' + $execution.resumeUrl;\nreturn [{ json: { slackUrl: c.slackWebhookUrl, text, subject: 'Treasury Sweep Approval Required: ' + c.sweepId, toEmail: c.treasurerEmail, fromEmail: c.fromEmail } }];"
+      },
+      "id": "t11-0020",
+      "name": "Build HITL Notice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -13080,
+        3072
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.slackUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text }) }}"
+      },
+      "id": "t11-0021",
+      "name": "Slack HITL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -12840,
+        3072
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "options": {}
+      },
+      "id": "t11-0022",
+      "name": "Wait Corporate Treasurer",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -12600,
+        3072
+      ],
+      "webhookId": "t11-wait-treasurer"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-approved",
+              "leftValue": "={{ ($json.body && $json.body.decision) || '' }}",
+              "rightValue": "APPROVED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "t11-0023",
+      "name": "IF Treasurer Approved",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -12360,
+        3072
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $('Phase 5 Compute').first().json;\nreturn [{ json: { event: {\n  sweep_id: c.sweepId,\n  source_iban: c.sourceIban,\n  target_iban: c.targetIban,\n  target_bic: c.targetBic,\n  routing_valid: c.routingValid,\n  sweep_amount_cents: c.excessCashCents,\n  fx_converted_usd_cents: c.fxConvertedUsdCents,\n  projected_overnight_bps: c.spreadBps,\n  net_yield_cents: c.netYieldCents,\n  treasurer_phone_e164: c.phoneE164,\n  treasurer_email: c.treasurerEmail,\n  sweep_status: c.sweepAuthorized ? 'TREASURER_DECLINED' : 'HELD_NEGATIVE_YIELD',\n  value_date_utc: c.valueDate\n} } }];"
+      },
+      "id": "t11-0024",
+      "name": "Build Hold or Declined Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -12120,
+        3328
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $('Phase 5 Compute').first().json;\nconst b = ($input.first().json.body) || {};\nreturn [{ json: { ...c, approval: { decision: b.decision, treasurerName: b.treasurerName || null } } }];"
+      },
+      "id": "t11-0025",
+      "name": "Build Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -12120,
+        3024
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $input.first().json;\nconst sd = $getWorkflowStaticData('global');\nconst BUFFER_MS = 60000, LOCK_TTL_MS = 15000, MAX_WAIT_MS = 20000;\nconst valid = () => sd.psd2Token && sd.psd2TokenExpiresAt && Date.now() < sd.psd2TokenExpiresAt - BUFFER_MS;\nlet waited = 0, refreshed = false;\n\nwhile (!valid()) {\n  const lockAge = sd.psd2TokenLock ? Date.now() - sd.psd2TokenLock : Infinity;\n  if (lockAge > LOCK_TTL_MS) {\n    sd.psd2TokenLock = Date.now();\n    try {\n      let res = await this.helpers.httpRequest({\n        method: 'POST',\n        url: ctx.primaryRailBase + '/oauth/token',\n        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },\n        body: 'grant_type=client_credentials&client_id=' + encodeURIComponent(ctx.fapiClientId) + '&client_secret=' + encodeURIComponent(ctx.fapiClientSecret)\n      });\n      if (typeof res === 'string') res = JSON.parse(res);\n      sd.psd2Token = res.access_token;\n      sd.psd2TokenExpiresAt = Date.now() + Number(res.expires_in || 300) * 1000;\n      refreshed = true;\n    } finally { sd.psd2TokenLock = null; }\n    break;\n  }\n  await new Promise(r => setTimeout(r, 250));\n  waited += 250;\n  if (waited > MAX_WAIT_MS) throw new Error('FAPI OAuth2 token lock wait timeout');\n}\nreturn [{ json: { ...ctx, token: sd.psd2Token, tokenExpiresAt: sd.psd2TokenExpiresAt, tokenRefreshed: refreshed } }];"
+      },
+      "id": "t11-0026",
+      "name": "FAPI OAuth2 Mutex",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -11880,
+        3024
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $input.first().json;\nconst calls = [];\ncalls.push({\n  verb: 'POST_PIS_PAYMENT',\n  method: 'POST',\n  path: '/v1/pis/domestic-payments',\n  idempotencyKey: c.sweepId + '-' + c.sourceIban,\n  reqBody: {\n    sweepId: c.sweepId, sourceIban: c.sourceIban, targetIban: c.targetIban, targetBic: c.targetBic,\n    amountCents: c.excessCashCents, currency: c.currency, simulatePrimary503: !!c.simulatePrimary503, simulatePis400: !!c.simulatePis400\n  }\n});\ncalls.push({\n  verb: 'PUT_SWEEP_RULE',\n  method: 'PUT',\n  path: '/v1/treasury/sweep-rules/' + encodeURIComponent(c.sourceIban),\n  reqBody: { targetPegBalanceCents: c.targetPegBalanceCents, autoSweepEnabled: true }\n});\nif (c.activeConsentId) {\n  calls.push({\n    verb: 'PATCH_CONSENT_LIMITS',\n    method: 'PATCH',\n    path: '/v1/consents/' + encodeURIComponent(c.activeConsentId) + '/limits',\n    reqBody: { decrementRemainingCalls: 1 }\n  });\n}\nif (c.staleConsentId) {\n  calls.push({\n    verb: 'DELETE_STALE_CONSENT',\n    method: 'DELETE',\n    path: '/v1/consents/' + encodeURIComponent(c.staleConsentId)\n  });\n}\nreturn calls.map(x => ({ json: x }));"
+      },
+      "id": "t11-0027",
+      "name": "Build PSD2 REST Calls",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -11640,
+        3024
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "t11-0028",
+      "name": "Loop Calls",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -11400,
+        3024
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nconst sid = $('Build Context').first().json.sweepId;\nconst sd = $getWorkflowStaticData('global');\nsd['cur:' + sid] = { verb: j.verb, method: j.method, path: j.path, reqBody: j.reqBody, idempotencyKey: j.idempotencyKey || '' };\nsd['t0:' + sid] = Date.now();\nreturn $input.all();"
+      },
+      "id": "t11-0029",
+      "name": "Stamp Primary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -11160,
+        2928
+      ]
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $('Build Context').first().json.primaryRailBase + $json.path }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('FAPI OAuth2 Mutex').first().json.token }}"
+            },
+            {
+              "name": "x-idempotency-key",
+              "value": "={{ $json.idempotencyKey || '' }}"
+            }
+          ]
+        },
+        "sendBody": "={{ $json.method !== 'DELETE' }}",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.reqBody || {}) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "t11-0030",
+      "name": "REST Primary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -10920,
+        2928
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const SECONDARY = false;\nconst sd = $getWorkflowStaticData('global');\nconst sid = $('Build Context').first().json.sweepId;\nconst call = sd['cur:' + sid] || {};\nconst j = $input.first().json;\nlet status = Number(j.statusCode || 0);\nif (call.verb === 'POST_PIS_PAYMENT' && call.reqBody?.simulatePis400) status = 400;\nelse if (call.verb === 'POST_PIS_PAYMENT' && call.reqBody?.simulatePrimary503) status = 503;\nconst latency = Math.max(0, Date.now() - (sd['t0:' + sid] || Date.now()));\nconst rk = 'retry:' + sid + ':' + call.verb;\nlet attempts = sd[rk] || 0;\nlet route = 'DLQ', classification = 'HTTP_' + status, backoff = 0;\n\nif (status >= 200 && status < 300) { route = 'OK'; delete sd[rk]; }\nelse if (status === 400) { route = 'POISON_PILL_400'; classification = 'POISON_PILL_400'; attempts = 0; }\nelse if (!SECONDARY && status === 429) {\n  attempts += 1; sd[rk] = attempts;\n  if (attempts <= 4) { route = 'RETRY_429'; const base = Math.min(30, Math.pow(2, attempts)); backoff = Math.ceil(base + Math.random() * base); }\n  else route = 'FAILOVER';\n}\nelse if (!SECONDARY && (status === 0 || status >= 500)) route = 'FAILOVER';\nelse if (SECONDARY && (status === 0 || status >= 500)) classification = 'SECONDARY_FAILOVER_FAILED';\n\nif (route === 'DLQ' || route === 'POISON_PILL_400') sd['fail:' + sid] = (sd['fail:' + sid] || 0) + 1;\nlet snippet = typeof j.body === 'string' ? j.body : JSON.stringify(j.body || j.error || {});\nreturn [{ json: {\n  verb: call.verb, method: call.method, path: call.path, reqBody: call.reqBody, idempotencyKey: call.idempotencyKey,\n  route, status, classification, backoffSeconds: backoff, retryAttempts: attempts, failoverUsed: SECONDARY, responseSnippet: String(snippet).slice(0, 1000),\n  telemetry: { sweep_id: sid, http_method: call.method, endpoint_path: call.path, http_status_code: status, latency_ms: latency, failover_used: SECONDARY }\n} }];"
+      },
+      "id": "t11-0031",
+      "name": "Triage Primary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -10680,
+        2928
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "OK",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "OK"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "POISON_PILL_400",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "POISON_PILL_400"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "RETRY_429",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "RETRY_429"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "FAILOVER",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "FAILOVER"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "DLQ",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "DLQ"
+            }
+          ]
+        }
+      },
+      "id": "t11-0032",
+      "name": "Route Result",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        -10440,
+        3024
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ $json.backoffSeconds }}"
+      },
+      "id": "t11-0033",
+      "name": "Wait Backoff 429",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -10200,
+        2816
+      ],
+      "webhookId": "t11-wait-429"
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nconst sid = $('Build Context').first().json.sweepId;\nconst sd = $getWorkflowStaticData('global');\nsd['cur:' + sid] = { verb: j.verb, method: j.method, path: j.path, reqBody: j.reqBody, idempotencyKey: j.idempotencyKey || '' };\nsd['t0:' + sid] = Date.now();\nreturn $input.all();"
+      },
+      "id": "t11-0034",
+      "name": "Stamp Secondary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -10200,
+        3024
+      ]
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $('Build Context').first().json.secondaryRailBase + $json.path }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('FAPI OAuth2 Mutex').first().json.token }}"
+            },
+            {
+              "name": "x-idempotency-key",
+              "value": "={{ $json.idempotencyKey || '' }}"
+            }
+          ]
+        },
+        "sendBody": "={{ $json.method !== 'DELETE' }}",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.reqBody || {}) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "t11-0035",
+      "name": "REST Secondary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -9960,
+        3024
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const SECONDARY = true;\nconst sd = $getWorkflowStaticData('global');\nconst sid = $('Build Context').first().json.sweepId;\nconst call = sd['cur:' + sid] || {};\nconst j = $input.first().json;\nconst status = Number(j.statusCode || 0);\nconst latency = Math.max(0, Date.now() - (sd['t0:' + sid] || Date.now()));\nlet route = (status >= 200 && status < 300) ? 'OK' : (status === 400 ? 'POISON_PILL_400' : 'DLQ');\nlet classification = status >= 200 && status < 300 ? 'OK' : (status === 400 ? 'POISON_PILL_400' : 'SECONDARY_FAILOVER_FAILED');\nif (route !== 'OK') sd['fail:' + sid] = (sd['fail:' + sid] || 0) + 1;\nlet snippet = typeof j.body === 'string' ? j.body : JSON.stringify(j.body || j.error || {});\nreturn [{ json: {\n  verb: call.verb, method: call.method, path: call.path, reqBody: call.reqBody,\n  route, status, classification, retryAttempts: 0, failoverUsed: SECONDARY, responseSnippet: String(snippet).slice(0, 1000),\n  telemetry: { sweep_id: sid, http_method: call.method, endpoint_path: call.path, http_status_code: status, latency_ms: latency, failover_used: SECONDARY }\n} }];"
+      },
+      "id": "t11-0036",
+      "name": "Triage Secondary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -9720,
+        3024
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO open_banking_api_telemetry (sweep_id, http_method, endpoint_path, http_status_code, latency_ms, failover_used) VALUES ($1, $2, $3, $4, $5, $6);",
+        "options": {
+          "queryReplacement": "={{ [ $json.telemetry.sweep_id, $json.telemetry.http_method, $json.telemetry.endpoint_path, $json.telemetry.http_status_code, $json.telemetry.latency_ms, $json.telemetry.failover_used ] }}"
+        }
+      },
+      "id": "t11-0037",
+      "name": "PG Telemetry",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -10440,
+        2784
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nconst sid = $('Build Context').first().json.sweepId;\nreturn [{ json: { dlq: {\n  sweep_id: sid,\n  error_classification: j.classification,\n  http_status_code: j.status,\n  raw_payload: { verb: j.verb, method: j.method, path: j.path, reqBody: j.reqBody || null, failoverUsed: j.failoverUsed },\n  error_message: j.responseSnippet || ('HTTP ' + j.status),\n  retry_attempts: j.classification === 'POISON_PILL_400' ? 0 : (j.retryAttempts || 0)\n} } }];"
+      },
+      "id": "t11-0038",
+      "name": "Build REST DLQ",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -10200,
+        3248
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO treasury_dead_letter_queue (sweep_id, error_classification, http_status_code, raw_payload, error_message, retry_attempts) VALUES ($1, $2, $3, $4::jsonb, $5, $6);",
+        "options": {
+          "queryReplacement": "={{ [ $json.dlq.sweep_id, $json.dlq.error_classification, $json.dlq.http_status_code, JSON.stringify($json.dlq.raw_payload), $json.dlq.error_message, $json.dlq.retry_attempts ] }}"
+        }
+      },
+      "id": "t11-0039",
+      "name": "PG DLQ REST",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -9960,
+        3248
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $('Build Context').first().json;\nconst sd = $getWorkflowStaticData('global');\nsd['ais:' + c.sweepId] = { pages: 0, txCount: 0 };\nreturn [{ json: { nextUrl: c.primaryRailBase + '/v2/ais/accounts/' + encodeURIComponent(c.sourceIban) + '/transactions' } }];"
+      },
+      "id": "t11-0040",
+      "name": "Init AIS History",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -11160,
+        3328
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.nextUrl }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('FAPI OAuth2 Mutex').first().json.token }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "t11-0041",
+      "name": "Fetch AIS Transactions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -10920,
+        3328
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const sd = $getWorkflowStaticData('global');\nconst c = $('Build Context').first().json;\nconst key = 'ais:' + c.sweepId;\nconst st = sd[key] || { pages: 0, txCount: 0 };\nconst j = $input.first().json;\nconst hdr = j.headers || {};\nconst link = String(hdr['link'] || hdr['Link'] || '');\n\nlet nextUrl = null, cursorDecoded = null;\nconst m = link.match(/<([^>]+)>\\s*;\\s*rel=\"?next\"?/i);\nif (m) {\n  nextUrl = m[1];\n  const cm = nextUrl.match(/[?&]cursor=([^&]+)/);\n  if (cm) { try { cursorDecoded = Buffer.from(decodeURIComponent(cm[1]), 'base64').toString('utf8'); } catch (e) { cursorDecoded = null; } }\n}\n\nconst remaining = Number(hdr['x-ratelimit-remaining']);\nconst reset = Number(hdr['x-ratelimit-reset']);\nlet waitSeconds = 1;\nif (!Number.isNaN(remaining)) {\n  if (remaining <= 1) {\n    const untilReset = !Number.isNaN(reset) ? reset - Math.floor(Date.now() / 1000) : 10;\n    waitSeconds = Math.max(2, Math.min(30, untilReset));\n  } else if (remaining <= 4) waitSeconds = 2;\n}\n\nconst b = j.body;\nconst count = Array.isArray(b) ? b.length : ((b && (b.transactions || b.data || b.items)) || []).length || 0;\nst.pages += 1; st.txCount += count;\nsd[key] = st;\n\nconst hasNext = !!nextUrl && st.pages < 10;\nreturn [{ json: { hasNext, nextUrl, cursorDecoded, waitSeconds, pages: st.pages, txCount: st.txCount } }];"
+      },
+      "id": "t11-0042",
+      "name": "Parse AIS Page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -10680,
+        3328
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-next",
+              "leftValue": "={{ $json.hasNext }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "t11-0043",
+      "name": "IF Has Next Page",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -10440,
+        3328
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ $json.waitSeconds }}"
+      },
+      "id": "t11-0044",
+      "name": "Wait Rate Limit Pacing",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -10200,
+        3456
+      ],
+      "webhookId": "t11-wait-ais"
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $('Phase 5 Compute').first().json;\nconst sd = $getWorkflowStaticData('global');\nconst sid = c.sweepId;\nfor (const k of Object.keys(sd)) { if (k.endsWith(':' + sid) || k.includes(':' + sid + ':')) delete sd[k]; }\n\nreturn [{ json: { event: {\n  sweep_id: c.sweepId,\n  source_iban: c.sourceIban,\n  target_iban: c.targetIban,\n  target_bic: c.targetBic,\n  routing_valid: c.routingValid,\n  sweep_amount_cents: c.excessCashCents,\n  fx_converted_usd_cents: c.fxConvertedUsdCents,\n  projected_overnight_bps: c.spreadBps,\n  net_yield_cents: c.netYieldCents,\n  treasurer_phone_e164: c.phoneE164,\n  treasurer_email: c.treasurerEmail,\n  sweep_status: 'SWEPT_SETTLED',\n  value_date_utc: c.valueDate\n} } }];"
+      },
+      "id": "t11-0045",
+      "name": "Build Final Sweep Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -10200,
+        3328
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO treasury_liquidity_sweeps (sweep_id, source_iban, target_iban, target_bic, routing_valid, sweep_amount_cents, fx_converted_usd_cents, projected_overnight_bps, net_yield_cents, treasurer_phone_e164, treasurer_email, sweep_status, value_date_utc) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (sweep_id) DO UPDATE SET sweep_status = EXCLUDED.sweep_status, net_yield_cents = EXCLUDED.net_yield_cents, processed_at_utc = NOW() RETURNING *;",
+        "options": {
+          "queryReplacement": "={{ [ $json.event.sweep_id, $json.event.source_iban, $json.event.target_iban, $json.event.target_bic, $json.event.routing_valid, $json.event.sweep_amount_cents, $json.event.fx_converted_usd_cents, $json.event.projected_overnight_bps, $json.event.net_yield_cents, $json.event.treasurer_phone_e164, $json.event.treasurer_email, $json.event.sweep_status, $json.event.value_date_utc ] }}"
+        }
+      },
+      "id": "t11-0046",
+      "name": "PG Upsert Sweep",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -9480,
+        3168
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst c = $('Phase 5 Compute').first().json;\nconst text = ':chart_with_upwards_trend: TREASURY SWEEP ' + (r.sweep_status || 'PROCESSED') + ' | ' + c.sweepId + ' | Amount: ' + (c.excessCashCents / 100) + ' ' + c.currency + ' | Net Yield: +' + (c.netYieldCents / 100).toFixed(2);\nreturn [{ json: { slackUrl: c.slackWebhookUrl, text, subject: '[Daily Cash Position Brief] ' + c.sweepId, toEmail: c.treasurerEmail, fromEmail: c.fromEmail } }];"
+      },
+      "id": "t11-0047",
+      "name": "Build Notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -9240,
+        3168
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.slackUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text }) }}"
+      },
+      "id": "t11-0048",
+      "name": "Slack Notify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -9000,
+        3168
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "content": "## 1. Intake & Security Gate\n- POST /v1/treasury/cash-event (rawBody enabled)\n- Timing-safe HMAC-SHA256 + +/- 300s replay check\n- SHA-256 idempotency cache in static data\n- Immediate 202 / 401 / 403 / 400 response",
+        "height": 180,
+        "width": 760,
+        "color": 4
+      },
+      "id": "note-intake-gate",
+      "name": "Note Intake",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -5968,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Multi-Protocol Merge & Yield Math\n- GraphQL rates + CAMT.053 PDF merged on sweepId|sourceIban\n- Checks Opening + Credits - Debits === Closing\n- IBAN Mod-97 (BigInt) & SWIFT/BIC validation\n- Overnight net yield (ACT/360) in integer cents",
+        "height": 180,
+        "width": 960,
+        "color": 3
+      },
+      "id": "note-recon-math",
+      "name": "Note Recon & Math",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -4768,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Treasurer HITL Gate (> $250k)\nPauses when USD sweep > $250k and net yield > 0.\nResume via POST {\"decision\":\"APPROVED\"|\"REJECTED\"} to resumeUrl.",
+        "height": 140,
+        "width": 700,
+        "color": 5
+      },
+      "id": "note-hitl-gate",
+      "name": "Note HITL",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -3088,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. FAPI OAuth2 Mutex & PSD2 REST Loop\n- 60s token buffer + spin-lock; runs POST / PUT / PATCH / DELETE\n- 400 -> POISON_PILL_400 (0 retries) -> DLQ\n- 429 -> jittered backoff | 5xx -> Secondary rail failover\n- AIS history uses RFC 5988 Link cursor + rate-limit Wait",
+        "height": 180,
+        "width": 1120,
+        "color": 6
+      },
+      "id": "note-rest-loop",
+      "name": "Note REST & Failover",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1648,
+        -280
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "PSD2 Cash Event Webhook": {
+      "main": [
+        [
+          {
+            "node": "Phase 1-2 HMAC Replay Dedupe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phase 1-2 HMAC Replay Dedupe": {
+      "main": [
+        [
+          {
+            "node": "Respond to PSD2 Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to PSD2 Webhook": {
+      "main": [
+        [
+          {
+            "node": "IF Proceed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Proceed": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Drop Rejected or Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "GraphQL FX & Yield Query",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Nostro PDF",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge Webhook + GraphQL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GraphQL FX & Yield Query": {
+      "main": [
+        [
+          {
+            "node": "Normalize GraphQL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize GraphQL": {
+      "main": [
+        [
+          {
+            "node": "Merge Webhook + GraphQL",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Fetch Nostro PDF": {
+      "main": [
+        [
+          {
+            "node": "Extract Nostro PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Nostro PDF": {
+      "main": [
+        [
+          {
+            "node": "Parse Nostro CAMT.053",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Nostro CAMT.053": {
+      "main": [
+        [
+          {
+            "node": "Merge + Nostro PDF",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Webhook + GraphQL": {
+      "main": [
+        [
+          {
+            "node": "Merge + Nostro PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge + Nostro PDF": {
+      "main": [
+        [
+          {
+            "node": "Phase 5 Compute",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phase 5 Compute": {
+      "main": [
+        [
+          {
+            "node": "IF Recon or Routing Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Recon or Routing Failed": {
+      "main": [
+        [
+          {
+            "node": "Build Recon DLQ",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "IF HITL Required",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Recon DLQ": {
+      "main": [
+        [
+          {
+            "node": "PG DLQ Recon",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG DLQ Recon": {
+      "main": [
+        [
+          {
+            "node": "Build Recon Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Recon Event": {
+      "main": [
+        [
+          {
+            "node": "PG Upsert Sweep",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF HITL Required": {
+      "main": [
+        [
+          {
+            "node": "Build HITL Notice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Hold or Declined Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build HITL Notice": {
+      "main": [
+        [
+          {
+            "node": "Slack HITL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack HITL": {
+      "main": [
+        [
+          {
+            "node": "Wait Corporate Treasurer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Corporate Treasurer": {
+      "main": [
+        [
+          {
+            "node": "IF Treasurer Approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Treasurer Approved": {
+      "main": [
+        [
+          {
+            "node": "Build Context",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Hold or Declined Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Hold or Declined Event": {
+      "main": [
+        [
+          {
+            "node": "PG Upsert Sweep",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Context": {
+      "main": [
+        [
+          {
+            "node": "FAPI OAuth2 Mutex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FAPI OAuth2 Mutex": {
+      "main": [
+        [
+          {
+            "node": "Build PSD2 REST Calls",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build PSD2 REST Calls": {
+      "main": [
+        [
+          {
+            "node": "Loop Calls",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Calls": {
+      "main": [
+        [
+          {
+            "node": "Init AIS History",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stamp Primary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stamp Primary": {
+      "main": [
+        [
+          {
+            "node": "REST Primary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "REST Primary": {
+      "main": [
+        [
+          {
+            "node": "Triage Primary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage Primary": {
+      "main": [
+        [
+          {
+            "node": "PG Telemetry",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Route Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Result": {
+      "main": [
+        [
+          {
+            "node": "Loop Calls",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build REST DLQ",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait Backoff 429",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stamp Secondary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build REST DLQ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Backoff 429": {
+      "main": [
+        [
+          {
+            "node": "Stamp Primary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stamp Secondary": {
+      "main": [
+        [
+          {
+            "node": "REST Secondary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "REST Secondary": {
+      "main": [
+        [
+          {
+            "node": "Triage Secondary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage Secondary": {
+      "main": [
+        [
+          {
+            "node": "PG Telemetry",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Route Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build REST DLQ": {
+      "main": [
+        [
+          {
+            "node": "PG DLQ REST",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG DLQ REST": {
+      "main": [
+        [
+          {
+            "node": "Loop Calls",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Init AIS History": {
+      "main": [
+        [
+          {
+            "node": "Fetch AIS Transactions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch AIS Transactions": {
+      "main": [
+        [
+          {
+            "node": "Parse AIS Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AIS Page": {
+      "main": [
+        [
+          {
+            "node": "IF Has Next Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Has Next Page": {
+      "main": [
+        [
+          {
+            "node": "Wait Rate Limit Pacing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Final Sweep Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Rate Limit Pacing": {
+      "main": [
+        [
+          {
+            "node": "Fetch AIS Transactions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Final Sweep Event": {
+      "main": [
+        [
+          {
+            "node": "PG Upsert Sweep",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG Upsert Sweep": {
+      "main": [
+        [
+          {
+            "node": "Build Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Notification": {
+      "main": [
+        [
+          {
+            "node": "Slack Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
